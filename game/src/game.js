@@ -171,12 +171,60 @@ export function createGame({ input, audio, scene = 'menu', score = null, clock =
   function applyScene() {
     if (scene === 'kickoff') {
       startMatch();
+      state.score = parseScore(score, { home: 0, away: 0 });
+      state.clock = parseClock(clock, MATCH_SECONDS);
+      return;
+    }
+    if (scene === 'play') {
+      // Live-gameplay state: no banner, open-play spread (not the
+      // kickoff bunch), ball at the home midfielder's feet.
+      state.score = parseScore(score, { home: 0, away: 0 });
+      state.clock = parseClock(clock, 97);
+      placeFormation();
+      for (const p of state.players) {
+        const dir = p.team === 'home' ? 1 : -1;
+        if (p.role === 'FW') {
+          p.x = PITCH_CX + dir * 220; // pushed up toward the opposing goal
+          p.y = PITCH_CY - dir * 110;
+        } else if (p.role === 'MF') {
+          p.x = PITCH_CX + dir * 60; // spread midfield
+          p.y = PITCH_CY + (p.team === 'home' ? 55 : -55);
+        } else if (p.role === 'DF') {
+          p.x = PITCH_CX - dir * 260; // dropped back toward their own goal
+          p.y = PITCH_CY + (p.slot === 0 ? -150 : 150);
+        }
+        // GKs stay on their formation spots.
+      }
+      const carrier = state.players.find((p) => p.team === 'home' && p.role === 'MF');
+      const ball = state.ball;
+      ball.x = carrier.x;
+      ball.y = carrier.y;
+      ball.z = 0;
+      ball.vx = 0;
+      ball.vy = 0;
+      ball.vz = 0;
+      ball.owner = carrier;
+      ball.receiver = null;
+      ball.stealTimer = 0;
+      state.controlled = carrier;
+      state.switchTimer = 0.4;
+      state.phase = 'play';
+      state.phaseTimer = 0;
+      state.charge = 0;
       return;
     }
     if (scene === 'goal') {
       state.score = parseScore(score, { home: 1, away: 0 });
       state.clock = parseClock(clock, 75);
       placeFormation();
+      // Celebration cluster: the scoring team's forwards/midfielders
+      // crowd the right goal mouth instead of standing in formation.
+      const scorerFW = state.players.find((p) => p.team === 'home' && p.role === 'FW');
+      scorerFW.x = PITCH_RIGHT - 85;
+      scorerFW.y = PITCH_CY - 30;
+      const scorerMF = state.players.find((p) => p.team === 'home' && p.role === 'MF');
+      scorerMF.x = PITCH_RIGHT - 130;
+      scorerMF.y = PITCH_CY + 42;
       state.goalScorer = 'home';
       state.phase = 'goal';
       state.phaseTimer = GOAL_BANNER_SECONDS / 2; // mid-celebration

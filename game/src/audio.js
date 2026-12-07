@@ -10,10 +10,23 @@ export class SoundBank {
     this.master = null;
     this.noiseBuf = null;
     this.muted = false;
+    // No AudioContext may exist before a real user gesture: creating one
+    // during page load or scene setup trips the browser's autoplay
+    // warning. Listeners registered here arm ensure(); Input's own
+    // gesture callback (main.js) calls ensure() only after a gesture
+    // has already fired, so the flag is set by then.
+    this.gestureSeen = false;
+    if (typeof window !== 'undefined') {
+      const onGesture = () => { this.gestureSeen = true; };
+      window.addEventListener('keydown', onGesture, { once: true });
+      window.addEventListener('pointerdown', onGesture, { once: true });
+    }
   }
 
-  // Create the context on first use. Safe to call repeatedly.
+  // Create the context on first gesture. Safe to call repeatedly, and a
+  // no-op until a real gesture has happened.
   ensure() {
+    if (!this.gestureSeen) return;
     if (this.ctx) {
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
       return;
